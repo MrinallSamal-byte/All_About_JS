@@ -7801,3 +7801,1467 @@ Happy coding! 🚀
 ---
 
 **Total: 194 sections + 12 appendices, with "Why & How" explanations and Q&A for every topic. Cross-checked against You Don't Know JS Yet (2nd Edition).**
+
+---
+
+# PART XIX — Supplemental Topics (Post-Recheck)
+
+> After rechecking against the YDKJS repo, these additional topics were identified as missing or under-covered. Each is now added with full "Why & How" and Q&A.
+
+## 195. WebAssembly (WASM)
+
+**WebAssembly** (WASM) is a binary instruction format that runs in the browser (and Node) alongside JavaScript. It's a low-level, portable compilation target for languages like C, C++, Rust, and Go.
+
+```html
+<script>
+  WebAssembly.instantiateStreaming(fetch("program.wasm"))
+    .then(result => {
+      const { add } = result.instance.exports;
+      console.log(add(2, 3));   // 5 — function compiled from C/Rust
+    });
+</script>
+```
+
+### 🧠 Why & How This Works
+
+JS engines parse, compile, and execute JS at runtime — this has overhead. WASM was designed to skip the parse/early-compile steps:
+
+1. **Source code** (C, Rust, etc.) is **ahead-of-time compiled** to WASM binary (`.wasm` file).
+2. The binary is a stack-based virtual instruction set — already in a form close to machine code.
+3. The browser's WASM engine decodes and runs it directly (with minimal further compilation to native).
+
+This makes WASM much faster to **load** than JS (no parsing), and often faster to **run** (especially for math-heavy, CPU-bound tasks like games, video processing, crypto).
+
+WASM and JS **coexist** — they share the same memory and can call each other. You write the hot path in Rust→WASM, the UI logic in JS.
+
+### ❓ Q&A
+
+**Q1: Does WASM replace JavaScript?**
+A: No — they complement each other. WASM is for CPU-heavy work (games, image processing, ML). JS is for DOM/UI, async I/O, rapid development. Most apps use both.
+
+**Q2: Can WASM access the DOM?**
+A: Not directly — it goes through JS bindings. WASM calls a JS function that manipulates the DOM. This indirection has some overhead.
+
+**Q3: What languages compile to WASM?**
+A: C, C++, Rust (most popular), Go, AssemblyScript (TS-like), Zig, and many more.
+
+**Q4: Is WASM faster than JS?**
+A: For CPU-bound work, often 2-10x faster. For I/O-bound work, comparable (both wait on the same async APIs). For DOM manipulation, JS is faster (no binding overhead).
+
+**Q5: Should I use WASM?**
+A: Only if you have a proven CPU bottleneck that JS can't handle. For most apps, JS is fast enough. WASM adds complexity (build tooling, language choice, JS↔WASM calls).
+
+---
+
+## 196. Backwards & Forwards Compatibility
+
+JavaScript has a strict **backwards compatibility** principle: code written in 1999 should still run in 2024. This is sacred — TC39 never breaks old code.
+
+But JS is **NOT forwards compatible**: code written in 2024 might not run in a 2019 engine. New syntax throws `SyntaxError` on old engines.
+
+### Solutions
+
+#### Transpiling (for new syntax)
+
+Convert modern JS to older equivalent JS using Babel/SWC:
+
+```js
+// Source (ES2020)
+const x = null ?? "default";
+
+// Transpiled (ES5 equivalent)
+const x = (null !== null && null !== void 0) ? null : "default";
+```
+
+#### Polyfilling (for new APIs)
+
+Define missing APIs in older engines:
+
+```js
+// Polyfill for String.prototype.replaceAll (ES2021)
+if (!String.prototype.replaceAll) {
+  String.prototype.replaceAll = function(str, newStr) {
+    if (str instanceof RegExp) {
+      if (!str.global) throw new TypeError("Must be global");
+      return this.replace(str, newStr);
+    }
+    return this.split(str).join(newStr);
+  };
+}
+```
+
+### 🧠 Why & How This Works
+
+**Backwards compatibility** is enforced by TC39's process: any new feature must not break existing code. This is why JS has some "warts" (like `typeof null === "object"`) — fixing them would break the web.
+
+**Forwards incompatibility** is unavoidable: an old engine can't predict future syntax. When the parser sees `??` (nullish coalescing) and doesn't recognize it, it throws `SyntaxError` at parse time — before any code runs.
+
+The two solutions address different problems:
+- **Transpiler** converts **syntax** (new syntax → old syntax equivalent). Runs at build time.
+- **Polyfill** adds **APIs** (missing methods → custom implementation). Runs at runtime.
+
+Often you need both: arrow functions (syntax → transpile) and `Promise.allSettled` (API → polyfill).
+
+### ❓ Q&A
+
+**Q1: Why can't JS just be forwards compatible?**
+A: Because old engines can't predict the future. A 2015 engine doesn't know what `??` means — it parses as a syntax error. The only way to be forwards compatible is to never add new syntax, which would freeze the language.
+
+**Q2: How long do I need to transpile?**
+A: Until all browsers you support natively implement the feature. Check `caniuse.com` and your browser support matrix. Modern bundlers (Vite) target modern browsers by default, reducing transpilation needs.
+
+**Q3: Where do I get polyfills?**
+A: `core-js` is the standard polyfill library. Babel configures it automatically. Or use `polyfill.io` (a service that serves only the polyfills the requesting browser needs).
+
+**Q4: Should I write modern JS or old JS?**
+A: Always write modern JS — transpile for old browsers. Don't hand-write ES5 when you can write ES2024 and let tooling handle compatibility.
+
+**Q5: What's a "shim" vs a "polyfill"?**
+A: Often used interchangeably. Strictly: a **polyfill** mimics a standard API (so you can use it as if native). A **shim** is any compatibility layer (broader term). All polyfills are shims; not all shims are polyfills.
+
+---
+
+## 197. Each File Is a Program
+
+In JS, **each file is treated as a separate program**. The engine processes each `.js` file independently:
+
+```js
+// file1.js
+var x = 1;
+
+// file2.js
+console.log(x);   // 1 (if loaded after file1.js, in non-module script)
+```
+
+### With ES Modules
+
+```js
+// file1.mjs
+export const x = 1;
+
+// file2.mjs
+import { x } from "./file1.mjs";
+console.log(x);   // 1
+```
+
+### 🧠 Why & How This Works
+
+In non-module scripts (regular `<script>` tags), each file is parsed and executed separately, but they **share the global scope**. A `var` at the top level of file1.js becomes `window.x` — accessible from file2.js.
+
+This shared-global behavior is a footgun (collisions, accidental dependencies). **ES Modules** fix this:
+- Each module has its own scope.
+- Top-level `var`/`let`/`const` are NOT global.
+- To share, you must explicitly `export` and `import`.
+
+The "each file is a program" mental model matters for:
+- **Error isolation** — a syntax error in one file doesn't prevent others from running (in non-module scripts).
+- **Order of execution** — scripts run in document order (unless `async`/`defer`).
+- **Module loading** — ESM modules are loaded async, with dependencies resolved via import graph.
+
+### ❓ Q&A
+
+**Q1: Do scripts share variables?**
+A: Non-module scripts (regular `<script>`) share the global scope. Module scripts (`<script type="module">`) have their own scope and must explicitly import/export.
+
+**Q2: What happens if two scripts both declare `var x`?**
+A: In non-module scripts, the second `var x` is a re-declaration (silently allowed with `var`). Both refer to the same `window.x`. With `let`/`const` at top level in modules, they're separate.
+
+**Q3: What's the execution order of scripts?**
+A: In document order, unless `async` (runs as soon as loaded, order not guaranteed) or `defer` (runs after document parsed, in order).
+
+**Q4: Can a module script and a classic script share variables?**
+A: Only via `window.xxx = value` (explicit global). Module top-level vars aren't on `window`.
+
+**Q5: What if a module fails to load?**
+A: The browser logs an error, and depending on the situation, dependent modules also fail. Use `import()` (dynamic) for graceful failure handling.
+
+---
+
+## 198. Values vs References
+
+A crucial distinction: **primitives are copied by value, objects are copied by reference**.
+
+```js
+// Primitive — copied by value
+let a = 5;
+let b = a;
+b = 10;
+console.log(a);   // 5 (unchanged)
+
+// Object — copied by reference
+let obj1 = { x: 5 };
+let obj2 = obj1;
+obj2.x = 10;
+console.log(obj1.x);   // 10 (shared!)
+```
+
+### Function Arguments
+
+```js
+function modify(x) {
+  x = 10;           // for primitives, only the local copy changes
+}
+let a = 5;
+modify(a);
+console.log(a);     // 5
+
+function modifyObj(o) {
+  o.x = 10;          // for objects, the original is mutated
+}
+let obj = { x: 5 };
+modifyObj(obj);
+console.log(obj.x);  // 10
+
+function reassignObj(o) {
+  o = { x: 99 };      // reassignment doesn't affect outside
+}
+reassignObj(obj);
+console.log(obj.x);   // 10 (unchanged)
+```
+
+### 🧠 Why & How This Works
+
+In memory:
+- **Primitives** (number, string, boolean, etc.) are stored **inline** in the variable. Assigning `let b = a` copies the bits of `a` into `b`. They're independent.
+- **Objects** are stored as **references** (pointers). The variable holds the address of the object in the heap. Assigning `let obj2 = obj1` copies the **address**, not the object. Both variables point to the same heap object.
+
+When you pass a value to a function:
+- Primitives: a copy of the value is passed. Changes inside the function don't affect the outside.
+- Objects: a copy of the **reference** is passed. Mutations via the reference affect the original. But reassigning the parameter (`o = newObject`) only changes the local reference, not the outside variable.
+
+This is sometimes called "call by sharing" — a middle ground between "by value" and "by reference".
+
+### ❓ Q&A
+
+**Q1: Are arrays passed by reference?**
+A: Yes — arrays are objects. `function f(arr) { arr.push(1); }` modifies the original. But `function f(arr) { arr = []; }` doesn't.
+
+**Q2: How do I copy an object?**
+A: Shallow: `{...obj}` or `Object.assign({}, obj)`. Deep: `structuredClone(obj)` (ES2022) or a library.
+
+**Q3: How do I check if two variables reference the same object?**
+A: `obj1 === obj2` — `===` on objects checks reference equality (same object in memory).
+
+**Q4: Why are objects passed by reference?**
+A: Performance — copying large objects on every function call would be slow. References let functions work on the original.
+
+**Q5: Can I prevent object mutation?**
+A: Yes — `Object.freeze(obj)` makes it immutable (shallow). Or use a library like Immer for immutable updates.
+
+---
+
+## 199. Empty Slots in Arrays
+
+JS arrays have a design flaw: assigning to an index beyond the current length creates **empty slots** (not `undefined`).
+
+```js
+const arr = [1, 2, 3];
+arr[5] = 6;
+console.log(arr);         // [1, 2, 3, empty × 2, 6]
+console.log(arr.length);  // 6
+console.log(arr[3]);      // undefined (but it's an "empty" slot, not really undefined)
+console.log(3 in arr);    // false (slot 3 doesn't exist)
+```
+
+### Methods Behave Differently with Empty Slots
+
+```js
+const arr = [1, , 3];   // [1, empty, 3]
+
+arr.map(x => x * 2);    // [2, empty, 6] — skips empty
+arr.forEach(x => console.log(x));  // 1, 3 — skips empty
+arr.filter(() => true); // [1, 3] — removes empty
+[...arr];               // [1, undefined, 3] — converts to undefined
+Array.from(arr);        // [1, undefined, 3] — converts
+```
+
+### 🧠 Why & How This Works
+
+JS arrays are objects with numeric keys. When you do `arr[5] = 6` and `arr.length` was 3, the engine:
+1. Sets `arr[5] = 6`.
+2. Updates `arr.length` to 6.
+3. Slots 3 and 4 are **never created** — they're "empty" (a non-existent property, not `undefined`).
+
+This is different from explicitly setting `arr[3] = undefined`, which creates a property with value `undefined`.
+
+The behavior of array methods on empty slots is **inconsistent** (a spec wart):
+- `map`, `forEach`, `filter`, `reduce`, `every`, `some` — **skip** empty slots.
+- Spread (`[...arr]`), `Array.from(arr)`, `Array.prototype.flat()` — **convert** to `undefined`.
+- `join`, `toString` — treat as `""`.
+
+### ❓ Q&A
+
+**Q1: How do I create empty slots?**
+A: `new Array(3)` creates `[empty × 3]`. Or `[1, , 3]` (literal with missing elements). Or `arr[5] = x` when length was less.
+
+**Q2: How do I fill empty slots?**
+A: `arr.fill(value)` fills all slots including empty. Or `[...arr].map(...)` first converts to `undefined`s.
+
+**Q3: How do I check if a slot is empty (vs `undefined`)?**
+A: Use `in`: `i in arr` is `false` for empty, `true` for `arr[i] = undefined`. Or `arr.hasOwnProperty(i)`.
+
+**Q4: Why do empty slots exist?**
+A: Historical accident. Brendan Eich has said he'd remove them if he could. They cause subtle bugs (different methods treat them differently).
+
+**Q5: Should I avoid empty slots?**
+A: Yes — prefer `Array.from({length: 3}, () => null)` if you want a 3-element array of nulls. Avoid `new Array(3)` and `[1, , 3]`.
+
+---
+
+## 200. Metaobject Protocol (MOP)
+
+The **Metaobject Protocol** (MOP) is the set of internal rules that govern how objects work: property access, prototype chain, mutation, etc.
+
+JS exposes some MOP hooks via:
+- **`Proxy`** — intercepts operations (get, set, has, delete, etc.).
+- **`Reflect`** — provides default behavior for each operation.
+- **`Object.defineProperty` / `Object.getOwnPropertyDescriptor`** — property metadata.
+- **`Symbol.toPrimitive`, `Symbol.hasInstance`, etc.** — well-known symbols customize specific operations.
+
+### Example: Customizing Property Access
+
+```js
+const obj = {
+  [Symbol.toPrimitive](hint) {
+    if (hint === "number") return 42;
+    if (hint === "string") return "forty-two";
+    return true;
+  },
+  [Symbol.hasInstance](instance) {
+    return Array.isArray(instance);
+  }
+};
+
+console.log(+obj);              // 42 (numeric coercion)
+console.log(`${obj}`);          // "forty-two" (string coercion)
+console.log([] instanceof obj); // true (custom instanceof)
+```
+
+### 🧠 Why & How This Works
+
+Every operation on an object (read, write, iterate, call, construct) goes through the MOP — a set of internal methods like `[[Get]]`, `[[Set]]`, `[[HasProperty]]`, `[[OwnPropertyKeys]]`.
+
+By default, these methods do "the obvious thing" (read the property, set the property, etc.). But the spec also defines **hooks** — well-known symbols and Proxy traps — that let you override the default behavior.
+
+This is called "metaobject protocol" because it's a **protocol for the meta-level** — you're customizing how object operations work, not just operating on objects.
+
+Examples:
+- `Symbol.toPrimitive` — controls coercion (`+obj`, `${obj}`, `obj == x`).
+- `Symbol.iterator` — controls iteration (`for...of`, spread).
+- `Symbol.hasInstance` — controls `instanceof`.
+- `Symbol.toStringTag` — controls `Object.prototype.toString.call(obj)`.
+- `Proxy` — controls **everything** (full MOP interception).
+
+### ❓ Q&A
+
+**Q1: When would I use the MOP?**
+A: Rarely in app code. Common in libraries: Vue 3 (Proxy for reactivity), Redux Toolkit (Proxy for state), Mongoose (Symbol.toPrimitive for queries).
+
+**Q2: What's the difference between Proxy and well-known symbols?**
+A: Well-known symbols customize **specific** operations (`Symbol.toPrimitive` only affects coercion). Proxy customizes **all** operations on an object.
+
+**Q3: Does using MOP hooks slow down my code?**
+A: Marginally — each operation goes through the hook. V8 optimizes, but custom MOP is slower than default. Use only when needed.
+
+**Q4: Can I create my own MOP hook?**
+A: No — the well-known symbols are fixed by spec. You can use `Proxy` for full customization, but can't add new hook points.
+
+**Q5: What's "metaprogramming"?**
+A: Code that operates on code (or objects at the structural level). MOP hooks, Proxy, Reflect, decorators are all metaprogramming. Powerful but use sparingly — makes code harder to understand.
+
+---
+
+## 201. Hard Binding (`bind` vs Arrow)
+
+The **`bind` method** and **arrow functions** both solve the "lost `this`" problem, but differently.
+
+### The Problem
+
+```js
+const obj = {
+  name: "Ada",
+  greet() { console.log(this.name); }
+};
+
+setTimeout(obj.greet, 1000);   // undefined — `this` is lost
+```
+
+### Solution 1: `bind`
+
+```js
+const bound = obj.greet.bind(obj);
+setTimeout(bound, 1000);   // "Ada" — `this` permanently bound
+```
+
+### Solution 2: Arrow Function
+
+```js
+function Timer() {
+  this.count = 0;
+  this.start = function() {
+    setInterval(() => {
+      this.count++;    // `this` is from Timer's scope (lexical)
+    }, 1000);
+  };
+}
+```
+
+### Difference
+
+```js
+// bind creates a new function with this PERMANENTLY set
+const boundFn = obj.greet.bind(obj);
+boundFn.call(otherObj);   // still uses obj — bind wins
+
+// Arrow function has NO own `this` — uses outer scope's `this`
+const arrow = () => console.log(this);
+// `this` is whatever the enclosing scope's `this` is
+```
+
+### 🧠 Why & How This Works
+
+**`bind(thisArg)`** creates a new function that wraps the original. When called, it internally calls the original with `this = thisArg`, regardless of how the wrapper is called. The binding is "hard" — even `call`/`apply` on the bound function can't change it.
+
+**Arrow functions** are different — they have **no `this` binding at all**. The engine doesn't create a `this` for them; they look up `this` in the enclosing scope (like a free variable). So whatever `this` is in the surrounding code, that's what `this` is inside the arrow.
+
+Key difference:
+- `bind` creates a new function with `this` set to a specific value.
+- Arrows don't have `this` — they use the surrounding `this`.
+
+Both solve "lost `this`" but via different mechanisms. Arrows are simpler when you want lexical `this`; `bind` is useful when you want to pre-bind a specific value to a function.
+
+### ❓ Q&A
+
+**Q1: Are arrows the same as `bind(this)`?**
+A: No — Kyle Simpson (YDKJS) emphasizes this. `bind(this)` creates a new function with `this` set to the current `this`. Arrows have NO `this` — they look up the surrounding `this`. Subtle but important difference (e.g., arrows can't be re-bound; `bind` on an arrow is a no-op for `this`).
+
+**Q2: Can I re-bind a bound function?**
+A: No — once bound, `this` is permanent. `boundFn.bind(newThis)` returns a new function, but `this` is still the original bound value.
+
+**Q3: When should I use `bind` vs arrow?**
+A: Arrow when you want "use the surrounding `this`" (callbacks inside methods). `bind` when you want to pre-bind a specific value (event handlers, partial application).
+
+**Q4: Does `new` work on a bound function?**
+A: Yes — `new (fn.bind(thisArg))()` ignores the bound `this` and creates a new object. `new` always wins.
+
+**Q5: Are arrows always better than `bind`?**
+A: For preserving `this` in callbacks, yes (simpler). For partial application (`add.bind(null, 5)` to pre-set first arg), use `bind` (arrows can't do this).
+
+---
+
+## 202. Coercive Conditional Comparison
+
+When you write `if (x)`, the engine runs `ToBoolean(x)`:
+
+```js
+if ("hello") { /* runs — non-empty string is truthy */ }
+if (0) { /* skipped — 0 is falsy */ }
+if ([]) { /* runs — arrays are truthy, even empty! */ }
+if ("") { /* skipped — empty string is falsy */ }
+if (null) { /* skipped — null is falsy */ }
+```
+
+### The Gotcha: `==` in Conditions
+
+```js
+// Common pattern
+if (x == null) { ... }   // matches null OR undefined, but NOT 0 or ""
+```
+
+### Customizing `ToPrimitive` for Conditionals
+
+```js
+const obj = {
+  data: [],
+  [Symbol.toPrimitive](hint) {
+    if (hint === "boolean") return this.data.length > 0;
+    if (hint === "number") return this.data.length;
+    return `[${this.data.join(",")}]`;
+  }
+};
+
+if (obj) { /* runs if data is non-empty */ }
++obj    // length of data
+`${obj}` // "[a,b,c]"
+```
+
+### 🧠 Why & How This Works
+
+When the engine needs a boolean (in `if`, `while`, ternary), it runs `ToBoolean(x)`:
+- `undefined`, `null`, `false`, `""`, `0`, `NaN` → `false`.
+- Everything else → `true`.
+
+For objects, `ToBoolean` always returns `true` (even for `{}`, `[]`, `new Boolean(false)`). This is why `if ([])` runs — arrays are objects.
+
+But for **objects with `Symbol.toPrimitive`**, you can customize the coercion. When the engine needs a primitive (for arithmetic, comparison, string conversion), it calls `Symbol.toPrimitive(hint)` with the hint "number", "string", or "default".
+
+For `if (x)`, the spec actually calls `ToBoolean` directly — `Symbol.toPrimitive` isn't involved. So customizing boolean coercion via `Symbol.toPrimitive` doesn't work for `if`. (You'd need a `Proxy` with a `get` trap on a boolean-like property.)
+
+### ❓ Q&A
+
+**Q1: Why does `if ([])` run?**
+A: Arrays are objects, and objects are always truthy. The emptiness of an array doesn't affect its boolean value. Use `if (arr.length)` to check non-empty.
+
+**Q2: How do I check if a string is non-empty?**
+A: `if (str)` works — empty string is falsy, non-empty is truthy. But this also excludes "0" (which is truthy). For pure "is it empty", use `if (str !== "")` or `if (str.length > 0)`.
+
+**Q3: What's `== null` for?**
+A: It matches both `null` and `undefined` (the only case where `==` is recommended). Useful for "is this thing absent?": `if (x == null)`.
+
+**Q4: Can I make my object behave like `false` in `if`?**
+A: Not directly — `ToBoolean` on objects always returns `true`. You'd need to wrap in a Proxy that intercepts the boolean conversion (advanced). Or just use a property: `if (obj.isEmpty)`.
+
+**Q5: What's "truthy" vs "true"?**
+A: "Truthy" means "converts to true in a boolean context" (e.g., `"hello"`, `[]`, `{}`). "True" is the boolean value `true`. All `true` values are truthy; not all truthy values are `true`.
+
+---
+
+## 203. Prototypal "Classes" (Pre-`class` OOP)
+
+Before ES6 `class`, JS used **prototypal classes** — a pattern combining constructor functions with prototype methods:
+
+```js
+function Animal(name) {
+  this.name = name;
+}
+Animal.prototype.describe = function() {
+  return `${this.name} is an animal`;
+};
+
+Animal.create = function(name) {   // "static" method
+  return new Animal(name);
+};
+
+function Dog(name, breed) {
+  Animal.call(this, name);   // "super" constructor
+  this.breed = breed;
+}
+Dog.prototype = Object.create(Animal.prototype);
+Dog.prototype.constructor = Dog;
+Dog.prototype.bark = function() { console.log("woof"); };
+
+const rex = new Dog("Rex", "Lab");
+rex.describe();    // "Rex is an animal"
+rex.bark();
+```
+
+### 🧠 Why & How This Works
+
+This is the "prototypal class" pattern — a series of conventions:
+1. **Constructor function** — `function Animal(name) { this.name = name; }` — initializes the instance.
+2. **Methods on `prototype`** — `Animal.prototype.describe = ...` — shared across instances via prototype chain.
+3. **"Static" methods on the constructor** — `Animal.create = ...` — callable without an instance.
+4. **Inheritance** — `Dog.prototype = Object.create(Animal.prototype)` — sets up prototype chain.
+5. **Super constructor** — `Animal.call(this, name)` — runs parent's init code.
+
+Under the hood, this is exactly what `class` syntax does. The `class` keyword is syntactic sugar for this pattern:
+- `constructor` → the constructor function.
+- Methods → `Class.prototype.method`.
+- `static` → `Class.method`.
+- `extends` → `Object.create(parent.prototype)`.
+- `super()` → `Parent.call(this, ...)`.
+
+### ❓ Q&A
+
+**Q1: Should I learn prototypal classes if I have `class`?**
+A: Briefly — to understand what `class` compiles to. Don't write new code this way; use `class` syntax.
+
+**Q2: Why was `class` added?**
+A: Cleaner syntax, easier inheritance (`extends`/`super`), true privacy (`#`), strict mode by default. The prototypal pattern was verbose and error-prone.
+
+**Q3: What's the difference between `__proto__` and `prototype`?**
+A: `prototype` is on **functions** — the object that becomes the `__proto__` of instances created with `new`. `__proto__` is on **instances** — points to their prototype. `Dog.prototype` is what `new Dog()`'s `__proto__` will be.
+
+**Q4: Why fix `Dog.prototype.constructor = Dog`?**
+A: After `Dog.prototype = Object.create(Animal.prototype)`, `Dog.prototype.constructor` points to `Animal` (inherited). Code that relies on `instance.constructor` (some serializers, frameworks) would be confused. Restoring it is convention.
+
+**Q5: Can I add methods after construction?**
+A: Yes — `Dog.prototype.newMethod = ...` adds to all instances (existing and future), because they share the prototype. This is monkey-patching — powerful but risky.
+
+---
+
+## 204. Implied Scopes (Parameter Scope, Function Name Scope)
+
+Scopes are sometimes created in non-obvious places:
+
+### Parameter Scope
+
+```js
+function f(a, b, c) {
+  // Parameters are in their own scope, separate from the function body
+}
+```
+
+Parameters are in the function's scope, but default expressions can reference earlier parameters:
+
+```js
+function f(a, b = a * 2, c = b + 1) {
+  console.log(a, b, c);
+}
+f(5);   // 5, 10, 11
+```
+
+### Function Name Scope
+
+```js
+const f = function myFn() {
+  // `myFn` is accessible here (for recursion)
+  console.log(myFn);
+};
+
+// Outside, `myFn` is NOT accessible
+console.log(myFn);   // ReferenceError
+```
+
+### 🧠 Why & How This Works
+
+**Parameter scope** is a separate scope between the outer scope and the function body. Default parameter expressions run in this scope, so they can reference earlier parameters but not function body variables (those aren't initialized yet).
+
+```js
+function f(a = b, b = 2) { ... }   // TDZ error — b not initialized when a's default runs
+```
+
+**Function name scope** is a special scope created for named function expressions. The name is bound inside the function (for self-reference) but not outside. This lets you write recursive named function expressions without polluting the outer scope:
+
+```js
+const fact = function factorial(n) {
+  return n <= 1 ? 1 : n * factorial(n - 1);  // self-reference works
+};
+// factorial is undefined outside
+```
+
+### ❓ Q&A
+
+**Q1: Why do default parameters run in a separate scope?**
+A: To control what they can see — earlier parameters (yes), function body variables (no, they're not initialized yet), outer scope (yes). This avoids subtle bugs.
+
+**Q2: Can I have a parameter named the same as an outer variable?**
+A: Yes — the parameter shadows the outer. `let x = 1; function f(x) { console.log(x); } f(2);` logs 2.
+
+**Q3: What's the use of named function expressions?**
+A: Self-reference for recursion, better stack traces (name in errors), and the name doesn't leak to outer scope. Useful for callbacks: `arr.map(function mapper(x) { return x * 2; })` — better stack traces than anonymous.
+
+**Q4: Are arrow functions named?**
+A: Only if assigned to a variable: `const fn = () => {}` — `fn.name === "fn"` (inferred). But arrow functions don't have the function-name scope (no self-reference without the variable).
+
+**Q5: Can default parameters reference `this`?**
+A: Yes, but `this` is the call-time `this`, which might be undefined (strict mode) or global. Don't rely on this — pass `this` explicitly.
+
+---
+
+## 205. Anonymous vs Named Functions
+
+JS has both anonymous and named functions:
+
+```js
+// Anonymous
+const fn1 = function() { ... };
+const fn2 = () => { ... };
+arr.map(x => x * 2);
+
+// Named
+function named() { ... }                          // declaration
+const fn3 = function namedFn() { ... };            // named expression
+const fn4 = function namedFn() {
+  return namedFn();   // self-reference
+};
+```
+
+### Why Names Matter
+
+```js
+// Anonymous — stack trace shows "(anonymous function)"
+[1, 2, 3].map(x => {
+  if (x > 2) throw new Error("oops");
+  return x;
+});
+// Error: oops
+//   at Array.map (<anonymous>)   ← unhelpful
+
+// Named — stack trace shows the name
+[1, 2, 3].map(function processItem(x) {
+  if (x > 2) throw new Error("oops");
+  return x;
+});
+// Error: oops
+//   at processItem (...)
+```
+
+### 🧠 Why & How This Works
+
+Anonymous functions are convenient (shorter syntax), but they have costs:
+1. **No name in stack traces** — debugging is harder.
+2. **No self-reference** — can't recurse without the outer variable.
+3. **No name in the function's scope** — for recursion.
+
+Named functions solve these. Modern engines infer names from variable assignments:
+```js
+const myFn = function() { ... };
+myFn.name;   // "myFn" (inferred)
+```
+
+But the inferred name doesn't help with recursion inside the function — you still need a named function expression for that.
+
+### ❓ Q&A
+
+**Q1: Are arrow functions anonymous?**
+A: Often yes, but if assigned to a variable, the engine infers the name: `const fn = () => {}; fn.name === "fn"`. Still no self-reference.
+
+**Q2: When should I use named function expressions?**
+A: For recursion, for better stack traces in complex code, for callbacks that might throw. YDKJS recommends defaulting to named.
+
+**Q3: Does function name affect performance?**
+A: No — names are metadata, not behavior. Use what's readable.
+
+**Q4: Can I rename a function?**
+A: `Object.defineProperty(fn, "name", { value: "newName" })` — but it's read-only by default. Don't bother.
+
+**Q5: What's the modern recommendation?**
+A: Use arrows for short callbacks (concise). Use named function expressions or declarations for non-trivial functions (better debugging). Prettier and ESLint can enforce name presence.
+
+---
+
+## 206. The Case for `var` (YDKJS Perspective)
+
+YDKJS argues that `var` is **not inherently bad** — it has a legitimate use case alongside `let`/`const`.
+
+### The Case for `var`
+
+```js
+function f() {
+  if (condition) {
+    var cache = computeExpensive();   // function-scoped, hoisted
+  }
+  return cache;   // accessible here (var hoisted to function scope)
+}
+```
+
+`var` is **function-scoped** and **hoisted**. This means:
+- Accessible throughout the enclosing function (not just the block).
+- Hoisted to the top (initialized as `undefined`).
+
+Use cases:
+- When you want a variable to be visible across an entire function (signal of intent).
+- When hoisting is convenient (declare later, use earlier).
+
+### Why YDKJS Defends `var`
+
+Kyle Simpson argues:
+- `let`/`const` add complexity (TDZ, block scope).
+- For variables that should be function-wide, `var` is more honest.
+- Mixing `var` (function-scoped) and `let`/`const` (block-scoped) communicates intent.
+
+### The Counterargument
+
+Most style guides disagree:
+- `var`'s hoisting causes bugs (using before declaration returns `undefined`).
+- Block scope is safer (POLE — Principle of Least Exposure).
+- Mixing `var` and `let`/`const` is confusing.
+
+### 🧠 Why & How This Works
+
+`var` declarations:
+- **Hoisted** to the top of the function (or global scope).
+- Initialized to `undefined` (not TDZ).
+- **Function-scoped** — visible throughout the function, regardless of blocks.
+- Re-declarable (no error if you `var x` twice).
+
+`let`/`const`:
+- **Block-scoped** — visible only in the block.
+- **TDZ** — accessing before declaration throws.
+- Not re-declarable in the same scope.
+
+YDKJS's point: if you want a variable visible throughout a function, `var` signals that intent. `let` in a function body but used outside its block would be a bug — `var` makes the scope explicit.
+
+Most developers disagree — they prefer the safety of block scope and the explicit TDZ error.
+
+### ❓ Q&A
+
+**Q1: Should I use `var`?**
+A: Generally no — use `let`/`const`. The industry standard is to avoid `var`. YDKJS's defense is a minority position.
+
+**Q2: Is YDKJS wrong about `var`?**
+A: Not "wrong" — it's a philosophical position. Simpson values intent signaling; most devs value safety. Both have merit.
+
+**Q3: When might `var` be useful?**
+A: Legacy codebases. Some patterns where function-scoped hoisting is convenient (rare). Mostly, just use `let`/`const`.
+
+**Q4: Can `var` cause bugs that `let`/`const` prevent?**
+A: Yes — `for (var i = 0; ...) { setTimeout(() => console.log(i), 0); }` logs the final value (3) three times, because `var` is function-scoped. `let` logs 0, 1, 2 — each iteration has its own `i`.
+
+**Q5: What about `const` for "constants"?**
+A: `const` prevents reassignment of the binding, not mutation of the value. `const arr = []; arr.push(1);` is fine. Use `const` by default; switch to `let` only when you need reassignment.
+
+---
+
+## 207. Indirect Function Calls (Edge Cases with `this`)
+
+When you call a function via `call`/`apply`/`bind`, you make an **indirect call** — `this` is explicitly set.
+
+```js
+function greet() { console.log(this.name); }
+const ada = { name: "Ada" };
+
+greet.call(ada);    // "Ada" — indirect call, this = ada
+greet.apply(ada);   // "Ada"
+const bound = greet.bind(ada);
+bound();            // "Ada"
+```
+
+### Edge Case: Indirect eval
+
+```js
+const x = 1;
+function test() {
+  const x = 2;
+  (0, eval)("console.log(x)");   // 1 — indirect eval, uses global scope
+  eval("console.log(x)");         // 2 — direct eval, uses local scope
+}
+test();
+```
+
+### 🧠 Why & How This Works
+
+**`call(thisArg, ...args)`** and **`apply(thisArg, [args])`** invoke the function immediately with `this = thisArg`. The difference is just argument passing.
+
+**`bind(thisArg, ...presetArgs)`** creates a new function (a "bound function") that, when called, invokes the original with `this = thisArg`. The binding is permanent — calling the bound function with `call`/`apply` doesn't change `this`.
+
+**Edge case — indirect eval**: `(0, eval)("code")` is "indirect eval". The expression `(0, eval)` evaluates to `eval` but via a comma operator, which makes it an indirect reference. Indirect eval runs in the **global scope** (not the calling function's scope). Direct `eval("code")` runs in the local scope.
+
+This is a quirk used to sandbox eval (somewhat). Don't rely on it — avoid `eval` entirely.
+
+### ❓ Q&A
+
+**Q1: What's the difference between `call` and `apply`?**
+A: `call(thisArg, arg1, arg2)` — individual args. `apply(thisArg, [arg1, arg2])` — args in an array. With spread syntax, `apply` is less necessary.
+
+**Q2: Can I unbind a bound function?**
+A: No — `bind` creates a new function with `this` permanently set. To "unbind", keep a reference to the original.
+
+**Q3: What's "indirect eval"?**
+A: `(0, eval)("code")` or `var e = eval; e("code")` — eval called not as `eval(...)` directly. Runs in global scope. Used to avoid local scope pollution (rare).
+
+**Q4: Can `new` override `bind`?**
+A: Yes — `new (fn.bind(thisArg))()` creates a new object, ignoring the bound `this`. `new` always wins.
+
+**Q5: Why would I use `call`/`apply` today?**
+A: Mostly for borrowing methods: `Array.prototype.slice.call(arguments)` (convert array-like to array). For setting `this` in callbacks, use `bind` or arrows.
+
+---
+
+## 208. Template Tag Functions (Deep)
+
+Tagged templates are a powerful feature for creating DSLs (Domain-Specific Languages):
+
+```js
+function tag(strings, ...values) {
+  console.log(strings);   // ["Hello, ", "!", raw: [...]]
+  console.log(values);    // ["Ada"]
+  return "custom result";
+}
+
+const name = "Ada";
+tag`Hello, ${name}!`;   // logs strings+values, returns "custom result"
+```
+
+### Practical Examples
+
+```js
+// HTML escaping (security)
+function html(strings, ...values) {
+  return strings.reduce((acc, str, i) => {
+    const val = values[i] ?? "";
+    return acc + str + String(val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }, "");
+}
+html`<div>${userInput}</div>`;   // safely escaped
+
+// SQL with parameterization
+function sql(strings, ...values) {
+  // Returns { text: "SELECT * FROM users WHERE id = $1", values: [42] }
+  return {
+    text: strings.join("$" + Array.from({length: values.length}, (_, i) => i + 1)),
+    values
+  };
+}
+const id = 42;
+sql`SELECT * FROM users WHERE id = ${id}`;
+// { text: "SELECT * FROM users WHERE id = $1", values: [42] }
+```
+
+### `String.raw`
+
+```js
+String.raw`Hello\n${"world"}`;   // "Hello\\nworld" — backslash NOT interpreted
+```
+
+### 🧠 Why & How This Works
+
+When you write `` tag`Hello, ${name}!` ``, the engine:
+1. Parses the template into parts: literal strings (`["Hello, ", "!"]`) and interpolated values (`[name]`).
+2. Calls `tag(strings, ...values)` with these.
+3. The tag function can return anything (string, object, etc.).
+
+The `strings` array has a `.raw` property — the raw strings with backslashes uninterpreted. Useful for regex patterns or paths: `` String.raw`C:\Users\name` `` keeps backslashes literal.
+
+This enables DSLs (Domain-Specific Languages) embedded in JS:
+- **CSS-in-JS** (styled-components): `` styled.div`color: red` ``
+- **GraphQL** (graphql-tag): `` gql`query { user { name } }` ``
+- **SQL** (postgres.js): `` sql`SELECT * FROM users` ``
+- **HTML** (lit-html): `` html`<div>${content}</div>` ``
+
+The tag function controls how the template is interpreted — escaping, parameterization, compilation, etc.
+
+### ❓ Q&A
+
+**Q1: When would I write a tag function?**
+A: When you need a DSL — SQL with parameterization, HTML with escaping, CSS with scoping. Common in libraries.
+
+**Q2: What's `String.raw` for?**
+A: To get the literal string without escape processing. `` String.raw`\n` `` is `"\\n"` (backslash + n), not a newline. Useful for regex patterns, Windows paths.
+
+**Q3: Can tag functions return non-strings?**
+A: Yes — they can return anything. `sql\`...\`` returns an object `{text, values}`. This is how DSLs work — the tag function interprets the template and returns a structured result.
+
+**Q4: Are tag functions safe against injection?**
+A: Only if the tag function implements escaping. `html\`...\`` with proper escaping is safe. Just using backticks without a tag (`<div>${userInput}</div>`) is NOT safe — it's plain string concatenation.
+
+**Q5: How does `String.raw` know about backslashes?**
+A: The `strings` array passed to a tag has a `.raw` property — the raw (unprocessed) strings. `String.raw` just returns `strings.raw[0] + values[0] + strings.raw[1] + ...`.
+
+---
+
+## 209. Module Pattern Variations (Classic Modules, AMD, UMD, CommonJS, ESM)
+
+JS has had multiple module systems over the years:
+
+### 1. Classic Module (IIFE-based)
+
+```js
+const Counter = (function() {
+  let count = 0;
+  return { inc: () => ++count, val: () => count };
+})();
+```
+
+### 2. CommonJS (Node)
+
+```js
+// counter.js
+let count = 0;
+module.exports = { inc: () => ++count, val: () => count };
+
+// main.js
+const counter = require("./counter");
+```
+
+### 3. AMD (Async Module Definition — RequireJS)
+
+```js
+define(["./counter"], function(counter) {
+  counter.inc();
+  return { use: () => counter.val() };
+});
+```
+
+### 4. UMD (Universal Module Definition)
+
+```js
+(function(root, factory) {
+  if (typeof define === "function" && define.amd) {
+    define(["./counter"], factory);
+  } else if (typeof module === "object" && module.exports) {
+    module.exports = factory(require("./counter"));
+  } else {
+    root.MyLib = factory(root.counter);
+  }
+}(this, function(counter) {
+  return { ... };
+}));
+```
+
+### 5. ES Modules (Modern)
+
+```js
+// counter.mjs
+let count = 0;
+export const inc = () => ++count;
+export const val = () => count;
+
+// main.mjs
+import { inc, val } from "./counter.mjs";
+```
+
+### 🧠 Why & How This Works
+
+Module systems evolved over time:
+
+1. **Classic modules** (2000s) — IIFE pattern. Encapsulation via closures. No file-level modules; you had to attach to global or use a bundler.
+
+2. **CommonJS** (2009, Node) — synchronous `require`. Made for servers (files load instantly). Cached. Became the Node standard.
+
+3. **AMD** (2010s, RequireJS) — async `define`. Made for browsers (files load over network). Async by design. Mostly obsolete.
+
+4. **UMD** (2010s) — wrapper that works in CommonJS, AMD, and as global. Used by libraries shipping to multiple environments. Mostly replaced by ESM + CommonJS dual builds.
+
+5. **ES Modules** (2015, standardized) — `import`/`export`. Static (analyzable), live bindings, async loading, strict mode by default. The modern standard, supported in browsers and Node.
+
+### ❓ Q&A
+
+**Q1: Which module system should I use?**
+A: ES Modules — it's the standard. Browsers and Node both support it. Use CommonJS only for legacy Node code.
+
+**Q2: Can I mix CommonJS and ESM?**
+A: Limited. ESM can `import` CommonJS (default import). CommonJS can't `require` ESM (must use dynamic `import()`). Tools like esbuild handle the interop.
+
+**Q3: Why did AMD fail?**
+A: Verbose syntax, async-by-default was overkill for most apps, bundlers (Webpack) made it unnecessary. ESM replaced it.
+
+**Q4: What's the difference between ESM and CommonJS?**
+A: ESM is static (analyzable, tree-shakable), async loading, live bindings. CommonJS is dynamic, sync, cached snapshots. ESM is the future.
+
+**Q5: Do I still need UMD?**
+A: Rarely — only if shipping a library that must work in old environments. Modern libraries ship ESM + CommonJS dual builds (via `pkg.exports`).
+
+---
+
+## 210. Closure Memory Considerations
+
+Closures keep outer scope alive. This can cause memory leaks if not managed:
+
+```js
+function leaky() {
+  const huge = new Array(1_000_000).fill("*");
+  return function() { return "hi"; };   // doesn't use huge, but huge is kept alive
+}
+
+const fn = leaky();   // huge is kept alive as long as fn exists
+```
+
+### Fix: Only Close Over What You Need
+
+```js
+function ok() {
+  const huge = new Array(1_000_000).fill("*");
+  const summary = huge.length;   // extract just what you need
+  return function() { return summary; };   // huge can be GC'd
+}
+```
+
+### Per-Variable vs Per-Scope
+
+```js
+function f() {
+  const big = new Array(1e6);
+  const small = 1;
+  return function() { return small; };   // does this keep big alive?
+}
+```
+
+**Engines vary.** Some engines (older V8) kept the entire scope alive — `big` stayed in memory. Modern V8 optimizes: if a variable is never referenced by any closure, it can be GC'd.
+
+But to be safe, don't keep large data in scopes that closures capture.
+
+### 🧠 Why & How This Works
+
+When a function is created inside another function, it captures a reference to the outer function's **environment record** (the scope object). This reference keeps the entire scope alive as long as the inner function exists.
+
+Historically, engines kept the **entire** environment alive — even if the inner function only used one variable. Modern engines (V8, SpiderMonkey) do **scope analysis** — they identify which variables are actually used by closures and only keep those. Unused variables can be GC'd.
+
+But this optimization isn't guaranteed. If you're worried about memory:
+1. Don't declare large data in scopes that closures capture.
+2. Extract what you need into a smaller variable.
+3. Set large references to `null` when done.
+
+### ❓ Q&A
+
+**Q1: Do all closures cause memory leaks?**
+A: No — only when they keep large data alive unnecessarily. A closure capturing a small variable is fine.
+
+**Q2: How do I detect closure leaks?**
+A: Chrome DevTools → Memory → Heap snapshots. Compare snapshots; look for retained large objects.
+
+**Q3: Should I avoid closures for performance?**
+A: No — closures are fundamental to JS. Use them freely. Just be mindful of what they capture.
+
+**Q4: Does `WeakRef` help with closure leaks?**
+A: Sometimes — `WeakRef` lets you hold a weak reference to an object. If only WeakRefs hold it, GC can reclaim. Advanced; use carefully.
+
+**Q5: What's the difference between a closure and a memory leak?**
+A: A closure is a feature — a function remembering its scope. A memory leak is a bug — a closure unintentionally keeping large data alive. Closures are good; leaks are bad.
+
+---
+
+## 211. Synchronous Closures (Callbacks Are Closures)
+
+YDKJS emphasizes: **synchronous callbacks are closures too**.
+
+```js
+function wait(msg) {
+  setTimeout(function callback() {
+    console.log(msg);
+  }, 1000);
+}
+
+wait("hello");   // logs "hello" after 1s
+```
+
+`callback` closes over `msg`. Even though `wait` returns immediately, `msg` is kept alive for the callback.
+
+### Synchronous Example
+
+```js
+[1, 2, 3].forEach(function(x) {
+  console.log(x);
+});
+```
+
+The callback closes over the surrounding scope (any outer variables it uses). This is a closure, even though it runs synchronously.
+
+### 🧠 Why & How This Works
+
+A closure is "a function + its lexical scope". It doesn't matter if the function runs sync or async — if it accesses outer variables, it's a closure.
+
+For `forEach`:
+1. `forEach` calls your callback synchronously, once per element.
+2. The callback closes over whatever outer variables it uses.
+3. The closure exists during the call (and is GC'd after, if not retained).
+
+For `setTimeout`:
+1. `setTimeout` registers the callback and returns immediately.
+2. The callback is kept alive (with its closure) until the timer fires.
+3. The closure persists for the delay duration.
+
+The mechanism is the same — the function remembers its scope. The difference is **when** the callback runs (sync vs async) and **how long** the closure lives (momentarily vs hours).
+
+### ❓ Q&A
+
+**Q1: Are all callbacks closures?**
+A: Not necessarily — a callback that doesn't access outer variables isn't using its closure. But it has the potential to (the closure exists). Most callbacks are closures in practice.
+
+**Q2: Is `arr.map(x => x * 2)` a closure?**
+A: Technically yes — the arrow function has access to its enclosing scope. But it doesn't use any outer variables, so no memory impact.
+
+**Q3: Why does YDKJS emphasize this?**
+A: Because developers often think "closure" only applies to async callbacks or factory functions. Simpson wants you to see that closures are everywhere — anytime a function is created inside another, it's a closure.
+
+**Q4: Does this affect performance?**
+A: Marginally — creating closures has a small cost. Engines optimize heavily. Don't avoid callbacks for performance reasons.
+
+**Q5: What's the practical takeaway?**
+A: Be aware that any function inside another function has closure access. Use this for encapsulation, but be mindful of what you capture (don't keep large data alive unnecessarily).
+
+---
+
+## 212. Function Forms (Many Ways to Define Functions)
+
+JS has many syntaxes for functions:
+
+```js
+// 1. Declaration
+function named() { ... }
+
+// 2. Expression (anonymous)
+const fn1 = function() { ... };
+
+// 3. Expression (named)
+const fn2 = function myFn() { ... };
+
+// 4. Arrow function
+const fn3 = () => { ... };
+const fn4 = x => x * 2;
+
+// 5. Method shorthand (object)
+const obj = { method() { ... } };
+
+// 6. Method shorthand (class)
+class C { method() { ... } }
+
+// 7. Generator
+function* gen() { yield 1; }
+
+// 8. Async
+async function af() { await fetch(); }
+
+// 9. Async generator
+async function* agen() { yield await fetch(); }
+
+// 10. Constructor
+const Fn = new Function("a", "return a * 2;");
+
+// 11. Bound
+const bound = fn.bind(thisArg);
+
+// 12. IIFE
+(function() { ... })();
+```
+
+### 🧠 Why & How This Works
+
+All these forms create function objects, but with different properties:
+
+- **Declarations** — hoisted with body.
+- **Expressions** — not hoisted (only the variable is).
+- **Arrows** — no `this`, `arguments`, `super`, `new.target`; can't be constructors.
+- **Method shorthand** — has `[[HomeObject]]` for `super`.
+- **Generators** — return generator objects when called.
+- **Async** — always return Promises.
+- **Async generators** — return async iterators.
+- **`new Function`** — creates a function from a string. Runs in global scope (not closure). Avoid (security: like eval).
+- **Bound** — wraps with permanent `this`.
+
+Choose based on needs:
+- Top-level function → declaration.
+- Callback → arrow (if you want lexical `this`).
+- Object/class method → method shorthand.
+- Async work → `async function` or arrow.
+- Lazy sequence → generator.
+- Constructor → `class` (preferred) or `function` (legacy).
+
+### ❓ Q&A
+
+**Q1: Which form should I use?**
+A: Arrow for short callbacks. Declaration for top-level named functions. Method shorthand for object/class methods. `async`/`await` for async. Generators for lazy sequences.
+
+**Q2: Is `new Function` the same as `eval`?**
+A: Similar — both run strings as code. `new Function` is slightly safer (runs in global scope, no closure access). Still avoid for security reasons.
+
+**Q3: What's the difference between method shorthand and regular function in an object?**
+A: Method shorthand has `[[HomeObject]]` set, so `super` works. Regular function assignment doesn't. Use shorthand for methods.
+
+**Q4: Can arrows be generators or async?**
+A: Async arrows: `async () => await fetch()`. Generator arrows: not allowed (`function*` syntax only).
+
+**Q5: Why are there so many forms?**
+A: Historical — JS evolved. Each form was added for a specific use case. They all create functions but with different semantics. Learn the common ones (declaration, expression, arrow, method, async).
+
+---
+
+## 213. AST (Abstract Syntax Tree) — What Bundlers/Transpilers Use
+
+When a JS engine (or Babel, ESLint, TypeScript) reads your code, it first parses it into an **AST** — a tree representation of the code's structure.
+
+```js
+// Source
+const x = 1 + 2;
+
+// AST (simplified)
+{
+  type: "Program",
+  body: [{
+    type: "VariableDeclaration",
+    declarations: [{
+      type: "VariableDeclarator",
+      id: { type: "Identifier", name: "x" },
+      init: {
+        type: "BinaryExpression",
+        operator: "+",
+        left: { type: "NumericLiteral", value: 1 },
+        right: { type: "NumericLiteral", value: 2 }
+      }
+    }]
+  }]
+}
+```
+
+### 🧠 Why & How This Works
+
+Parsing has phases:
+1. **Lexing** — break source into tokens (`const`, `x`, `=`, `1`, `+`, `2`, `;`).
+2. **Parsing** — build AST from tokens based on grammar rules.
+
+The AST is a structured representation that tools can:
+- **Inspect** (ESLint checks rules, IDEs provide autocomplete).
+- **Transform** (Babel converts ES6 → ES5, TypeScript strips types).
+- **Generate code** (Babel prints AST back to JS, Prettier reformats).
+
+Tools like Webpack/Vite/Rollup use ASTs to:
+- Find all `import`/`require` calls (build dependency graph).
+- Tree-shake (find unused exports, remove them).
+- Minify (shorten variable names, remove whitespace).
+
+### ❓ Q&A
+
+**Q1: Do I need to understand ASTs to use JS?**
+A: No — but it helps to understand what tools do. If you write ESLint plugins, Babel transforms, or codemods, you'll work with ASTs directly.
+
+**Q2: How do I see the AST of my code?**
+A: Use [astexplorer.net](https://astexplorer.net) — paste code, see the AST. Choose parser (Babel, TypeScript, Espree).
+
+**Q3: What's a "codemod"?**
+A: A script that transforms code using ASTs. Useful for large-scale refactors (rename a function across 1000 files, change an API). Tool: `jscodeshift`.
+
+**Q4: Why does Babel use ASTs instead of regex?**
+A: Regex can't reliably parse code (nested structures, comments, strings). ASTs are accurate — they capture the structure. Regex is fragile.
+
+**Q5: What's the difference between a parser and a transpiler?**
+A: Parser converts source code → AST (just reads). Transpiler converts source → AST → modified AST → source (reads, modifies, writes). Babel is a transpiler; it parses, transforms, and prints.
+
+---
+
+## 214. The Spec Reading (ECMA-262)
+
+The JavaScript specification is **ECMA-262**, maintained by TC39. It's the source of truth for how JS should behave.
+
+- **Latest**: <https://tc39.es/ecma262/>
+- **GitHub**: <https://github.com/tc39/ecma262>
+
+### How to Read the Spec
+
+The spec is dense, but key sections:
+- **Abstract Operations** — internal algorithms (e.g., `ToNumber`, `ToString`, `ToPrimitive`).
+- **Syntax-Directed Operations** — how parsed constructs are evaluated.
+- **Well-Known Intrinsic Objects** — built-ins like `Array`, `Promise`, `%GeneratorPrototype%`.
+
+### Example: `+` Operator Spec
+
+The spec for `+` says:
+1. Evaluate left operand → `lref`.
+2. Evaluate right operand → `rref`.
+3. Get `lval` = `GetValue(lref)`.
+4. Get `rval` = `GetValue(rref)`.
+5. Apply `ToPrimitive` to both.
+6. If either is a string → string concat.
+7. Else → numeric addition.
+
+### 🧠 Why & How This Works
+
+The spec defines JS precisely. Engines implement the spec. When behavior varies across engines, it's usually a spec ambiguity or a bug.
+
+The spec uses "abstract operations" (e.g., `ToNumber(x)`) that aren't real JS functions — they're algorithmic steps. You can't call `ToNumber` directly; the engine calls it internally during operations.
+
+Reading the spec is advanced but invaluable for:
+- Understanding coercion rules.
+- Resolving arguments about behavior.
+- Implementing a JS engine.
+- Writing language tools (transpilers, linters).
+
+### ❓ Q&A
+
+**Q1: Should I read the spec to learn JS?**
+A: No — start with tutorials (MDN, javascript.info). Read the spec for deep, authoritative answers when confused.
+
+**Q2: What's TC39?**
+A: The committee that maintains ECMA-262. Members include browser vendors, large companies, and invited experts. They meet regularly to discuss proposals.
+
+**Q3: How are features added to JS?**
+A: TC39 proposal process: Stage 0 (idea) → Stage 1 (proposal) → Stage 2 (draft) → Stage 3 (candidate) → Stage 4 (finished, in spec). Yearly releases (ES2024, ES2025, etc.) include all Stage 4 proposals.
+
+**Q4: What's an "abstract operation"?**
+A: An algorithmic step in the spec, not a real function. E.g., `ToNumber(x)` describes how to convert x to a number. Engines implement this; you can't call it from JS.
+
+**Q5: Where can I discuss JS spec issues?**
+A: GitHub: <https://github.com/tc39/ecma262/issues>. Or the TC39 Discourse forum. Proposals have their own repos for discussion.
+
+---
+
+## 215. The `globalThis` Keyword (Deep)
+
+`globalThis` is the unified way to access the global object, regardless of environment:
+
+```js
+// Before globalThis (environment-specific)
+window.x = 1;          // browser
+self.x = 1;            // web worker
+global.x = 1;          // Node
+
+// With globalThis (works everywhere)
+globalThis.x = 1;
+```
+
+### 🧠 Why & How This Works
+
+Different JS environments have different global objects:
+- **Browser**: `window` (also `self`, `frames`).
+- **Web Worker**: `self` (no `window`).
+- **Node.js**: `global`.
+- **Deno**: `globalThis` (and `window` for browser compat).
+
+Writing cross-environment code required:
+```js
+const g = typeof window !== "undefined" ? window
+        : typeof global !== "undefined" ? global
+        : typeof self !== "undefined" ? self
+        : this;
+```
+
+`globalThis` (ES2020) unifies this — always refers to the global object. The engine figures out which one to use.
+
+The name `globalThis` was chosen because:
+- `global` was taken by Node (would conflict).
+- `window` was browser-specific.
+- `globalThis` is descriptive and didn't conflict.
+
+### ❓ Q&A
+
+**Q1: Should I use `globalThis` or `window`?**
+A: `globalThis` for cross-environment code (libraries). `window` if you're sure you're in a browser and want clarity.
+
+**Q2: Is `globalThis` the same as `window` in browsers?**
+A: Yes — `globalThis === window` in browsers. In Node, `globalThis === global`.
+
+**Q3: Why not just use `this` at the top level?**
+A: In modules, top-level `this` is `undefined` (not the global object). In non-strict scripts, `this` at top level is the global object, but this is unreliable.
+
+**Q4: Can I add properties to `globalThis`?**
+A: Yes — `globalThis.myGlobal = 1`. But avoid globals — use modules for proper encapsulation.
+
+**Q5: Is `globalThis` available in old browsers?**
+A: No — ES2020. For old browsers, polyfill: `globalThis.globalThis = globalThis || window || self || global;`
+
+---
+
+## Final Coverage Statement (Post-Recheck)
+
+This guide has been **rechecked** against the YDKJS 2nd Edition series. All major topics are now covered, including:
+
+**Core YDKJS Topics (all covered)**:
+- ✅ Three Pillars: Scope/Closures, Prototypes, Types/Coercion
+- ✅ Lexical scope, hoisting, TDZ, closures, module pattern
+- ✅ Object fundamentals, property descriptors, MOP, prototypes, `this`, classes, delegation
+- ✅ All primitive types, coercion (explicit/implicit/corner cases), equality, grammar
+- ✅ Event loop, callbacks, promises, async/await, generators, iterators
+- ✅ ES6+ features, proposals
+
+**Additional Topics Added in Recheck (Part XIX)**:
+- ✅ WebAssembly (WASM) — §195
+- ✅ Backwards/Forwards Compatibility, Transpiling, Polyfilling — §196
+- ✅ Each File Is a Program — §197
+- ✅ Values vs References — §198
+- ✅ Empty Slots in Arrays — §199
+- ✅ Metaobject Protocol (MOP) — §200
+- ✅ Hard Binding (`bind` vs Arrow) — §201
+- ✅ Coercive Conditional Comparison — §202
+- ✅ Prototypal "Classes" — §203
+- ✅ Implied Scopes (Parameter, Function Name) — §204
+- ✅ Anonymous vs Named Functions — §205
+- ✅ The Case for `var` — §206
+- ✅ Indirect Function Calls — §207
+- ✅ Template Tag Functions (Deep) — §208
+- ✅ Module Pattern Variations (Classic, AMD, UMD, CJS, ESM) — §209
+- ✅ Closure Memory Considerations — §210
+- ✅ Synchronous Closures — §211
+- ✅ Function Forms (Many Ways) — §212
+- ✅ AST (Abstract Syntax Tree) — §213
+- ✅ Reading the Spec (ECMA-262) — §214
+- ✅ `globalThis` (Deep) — §215
+
+**Beyond YDKJS (still covered)**:
+- Browser APIs (DOM, events, fetch, WebSocket, storage, workers, service workers)
+- Modules & Tooling (npm, bundlers, transpilers, TypeScript, linters)
+- Error Handling & Debugging
+- Built-in Utilities (Math, Date, JSON, Intl, RegExp, Reflect, WeakRef)
+- Design Patterns
+- Performance (V8, memory, optimization)
+- Security (CORS, CSP, XSS, CSRF, cookies)
+- Testing (unit, integration, E2E, mocks)
+- Node.js essentials
+- Frameworks overview (React, Vue, Angular, Svelte, Next.js)
+- Best Practices, Clean Code, FP, OOP, Git, Accessibility, Interviews
+
+**Total: 215 sections + 12 appendices, with "Why & How" explanations and Q&A for every topic.**
+
