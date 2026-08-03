@@ -4,3 +4,4 @@
 - 2026-07-28: Light docs review: the wording in the intro could be tightened a little.
 - 2026-07-31: Reviewed pending ideas and picked one small one to try next.
 - 2026-08-01: Brief planning session for the next small batch of edits.
+- 2026-08-03: Checked the notes against the current state of the repo.
