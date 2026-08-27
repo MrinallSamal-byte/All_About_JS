@@ -14,3 +14,4 @@
 - 2026-10-17: Checked the wording of a few headings; noted one to shorten.
 - 2026-10-24: Noted a small improvement for the error messages and moved on.
 - 2026-12-31: tidied the backlog and archived items that are done.
+- 2026-08-27: Re-read the last few commits to pick up the thread before the next change.
