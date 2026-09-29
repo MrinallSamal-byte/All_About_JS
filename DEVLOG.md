@@ -8,3 +8,4 @@
 - 2026-08-05: Reviewed the file names and confirmed they still describe their contents well.
 - 2026-08-10: Short session today: reviewed pending tweaks and kept the scope small.
 - 2026-09-11: Small planning note: split the next batch of work into two short sessions.
+- 2026-09-29: Quick pass over open items; moved the small doc improvements to the top of the list.
