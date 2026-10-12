@@ -9,3 +9,4 @@
 - 2026-08-10: Short session today: reviewed pending tweaks and kept the scope small.
 - 2026-09-11: Small planning note: split the next batch of work into two short sessions.
 - 2026-09-29: Quick pass over open items; moved the small doc improvements to the top of the list.
+- 2026-10-12: Small pause to sketch the next tweak on paper; details saved for later.
