@@ -11,3 +11,4 @@
 - 2026-09-29: Quick pass over open items; moved the small doc improvements to the top of the list.
 - 2026-10-12: Small pause to sketch the next tweak on paper; details saved for later.
 - 2026-10-16: Jotted down one edge case worth checking when there is time.
+- 2026-10-17: Checked the wording of a few headings; noted one to shorten.
